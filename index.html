@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Аналізатор американської рулетки</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background-color: #0b0f17;
+      color: #e5e7eb;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .num-red { background: #b91c1c; color: #fff; }
+    .num-red:hover { background: #dc2626; }
+    .num-black { background: #1f2937; color: #f9fafb; border: 1px solid #374151; }
+    .num-black:hover { background: #374151; }
+    .num-green { background: #15803d; color: #fff; }
+    .num-green:hover { background: #16a34a; }
+    .scrollbar-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen pb-12">
+  <div class="max-w-3xl mx-auto px-3 sm:px-5 pt-4 space-y-4">
+
+    <!-- Header -->
+    <header class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+          <span>🎰</span>
+          <span>Аналізатор рулетки (0, 00, 1–36)</span>
+        </h1>
+        <p class="text-xs text-slate-400 mt-0.5">
+          Аналіз переходів A → B, гарячі числа, сесії та статистика по секторах
+        </p>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span id="badgeTotalSpins" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 border border-slate-700">
+          Спінів: 0
+        </span>
+        <span id="badgeSessions" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 border border-slate-700">
+          Сесій: 0
+        </span>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="grid grid-cols-4 gap-1.5 bg-slate-900 border border-slate-800 p-1.5 rounded-2xl text-xs sm:text-sm font-medium">
+      <button data-tab="top" class="tab-btn py-2 rounded-xl bg-amber-500 text-slate-950 font-semibold">Топ-5</button>
+      <button data-tab="transitions" class="tab-btn py-2 rounded-xl text-slate-300 hover:bg-slate-800">Переходи</button>
+      <button data-tab="stats" class="tab-btn py-2 rounded-xl text-slate-300 hover:bg-slate-800">Статистика</button>
+      <button data-tab="sessions" class="tab-btn py-2 rounded-xl text-slate-300 hover:bg-slate-800">Сесії</button>
+    </nav>
+
+    <!-- Top-5 Analysis Card (always visible or on top tab) -->
+    <section id="section-top" class="tab-panel bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-semibold text-white">Рекомендація: Топ-5 чисел</h2>
+          <p id="lastNumberInfo" class="text-xs text-slate-400">Останнє число: —</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <label class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 px-2.5 py-1.5 rounded-xl cursor-pointer">
+            <input id="toggleOnlyTransitions" type="checkbox" class="accent-amber-400" />
+            <span>Тільки реальні переходи</span>
+          </label>
+          <select id="selectScope" class="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-slate-100">
+            <option value="all">Усі сесії + поточна</option>
+            <option value="current">Тільки поточна сесія</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="top5Grid" class="grid grid-cols-5 gap-2"></div>
+
+      <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3 text-xs text-slate-400">
+        Статистика переходів не гарантує виграш у рулетці — використовуйте її як журнал сесій та контроль лімітів.
+      </div>
+    </section>
+
+    <!-- Transitions Tab -->
+    <section id="section-transitions" class="tab-panel hidden bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-base font-semibold text-white">Переходи після останнього числа</h2>
+        <span id="transitionSourceLabel" class="text-xs text-slate-400"></span>
+      </div>
+      <div id="transitionsList" class="space-y-2 text-sm"></div>
+    </section>
+
+    <!-- Stats Tab -->
+    <section id="section-stats" class="tab-panel hidden bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-5">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-semibold text-white">Розширена статистика</h2>
+        <span id="statsScopeLabel" class="text-xs text-slate-400"></span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3 space-y-2">
+          <h3 class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Кольори</h3>
+          <div id="statsColors" class="space-y-2 text-xs"></div>
+        </div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3 space-y-2">
+          <h3 class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Сектори (Малі/Великі, Парні/Непарні)</h3>
+          <div id="statsSectors" class="space-y-2 text-xs"></div>
+        </div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3 space-y-2">
+          <h3 class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Дюжини</h3>
+          <div id="statsDozens" class="space-y-2 text-xs"></div>
+        </div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3 space-y-2">
+          <h3 class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Колони</h3>
+          <div id="statsColumns" class="space-y-2 text-xs"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3">
+          <h3 class="uppercase tracking-wider text-emerald-400 font-semibold mb-2">Найгарячіші числа</h3>
+          <div id="hotNumbers" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3">
+          <h3 class="uppercase tracking-wider text-sky-400 font-semibold mb-2">Найхолодніші числа</h3>
+          <div id="coldNumbers" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sessions Tab -->
+    <section id="section-sessions" class="tab-panel hidden bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-semibold text-white">Збережені сесії</h2>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <button id="btnExportJson" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700">Експорт JSON</button>
+          <label class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer">
+            Імпорт JSON
+            <input id="inputImportJson" type="file" accept="application/json" class="hidden" />
+          </label>
+          <button id="btnWipeAll" class="px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-800">Очистити все</button>
+        </div>
+      </div>
+      <div id="sessionsList" class="space-y-2 text-sm"></div>
+    </section>
+
+    <!-- Current Session Input & Grid -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-white">Поточна сесія</h2>
+        <div class="flex flex-wrap gap-1.5 text-xs">
+          <button id="btnUndo" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700">Скасувати</button>
+          <button id="btnSaveSession" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Зберегти сесію та почати нову</button>
+        </div>
+      </div>
+
+      <!-- Current numbers strip -->
+      <div id="currentHistory" class="flex flex-wrap gap-1.5 min-h-[34px] bg-slate-950/70 border border-slate-800 rounded-xl p-2 text-xs"></div>
+
+      <!-- Bulk paste -->
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input id="bulkInput" type="text" placeholder="Масова вставка чисел: 3, 17, 00, 29, 0..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400" />
+        <button id="btnBulkAdd" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm">Додати</button>
+      </div>
+
+      <!-- American Roulette Grid -->
+      <div class="space-y-1.5">
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-num="0" class="roulette-btn num-green py-2 rounded-xl font-bold text-sm">0</button>
+          <button data-num="00" class="roulette-btn num-green py-2 rounded-xl font-bold text-sm">00</button>
+        </div>
+        <div id="rouletteGrid" class="grid grid-cols-6 sm:grid-cols-12 gap-1.5"></div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'roulette_analyzer_v1';
+    const RED_NUMBERS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+    const ALL_TOKENS = ['0', '00', ...Array.from({ length: 36 }, (_, i) => String(i + 1))];
+
+    let state = loadState();
+
+    function defaultState() {
+      return {
+        current: [],
+        sessions: [],
+        onlyTransitions: false,
+        scope: 'all'
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        return {
+          current: Array.isArray(parsed.current) ? parsed.current.map(normalizeToken).filter(Boolean) : [],
+          sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
+          onlyTransitions: Boolean(parsed.onlyTransitions),
+          scope: parsed.scope === 'current' ? 'current' : 'all'
+        };
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function normalizeToken(val) {
+      const s = String(val).trim().toUpperCase();
+      if (s === '00') return '00';
+      if (s === '0') return '0';
+      const n = Number(s);
+      if (Number.isInteger(n) && n >= 1 && n <= 36) return String(n);
+      return null;
+    }
+
+    function getColor(token) {
+      if (token === '0' || token === '00') return 'green';
+      return RED_NUMBERS.has(Number(token)) ? 'red' : 'black';
+    }
+
+    function getSequences() {
+      const seqs = [];
+      for (const s of state.sessions) {
+        if (Array.isArray(s.numbers) && s.numbers.length) seqs.push(s.numbers);
+      }
+      if (state.scope === 'all' || state.sessions.length === 0) {
+        if (state.current.length) seqs.push(state.current);
+      }
+      if (state.scope === 'current') {
+        return state.current.length ? [state.current] : [];
+      }
+      return seqs;
+    }
+
+    function analyze() {
+      const seqs = getSequences();
+      const counts = Object.fromEntries(ALL_TOKENS.map(t => [t, 0]));
+      const transitions = {};
+      ALL_TOKENS.forEach(t => { transitions[t] = {}; });
+
+      let totalSpins = 0;
+      for (const seq of seqs) {
+        for (let i = 0; i < seq.length; i++) {
+          const cur = seq[i];
+          counts[cur] = (counts[cur] || 0) + 1;
+          totalSpins++;
+          if (i + 1 < seq.length) {
+            const next = seq[i + 1];
+            transitions[cur][next] = (transitions[cur][next] || 0) + 1;
+          }
+        }
+      }
+
+      const lastNumber = state.current.length ? state.current[state.current.length - 1] : null;
+      const nextMap = lastNumber ? transitions[lastNumber] : {};
+      const nextTotal = Object.values(nextMap).reduce((a, b) => a + b, 0);
+
+      const transitionSorted = Object.entries(nextMap)
+        .sort((a, b) => b[1] - a[1] || Number(a[0]) - Number(b[0]));
+
+      const hotSorted = [...ALL_TOKENS].sort((a, b) => counts[b] - counts[a] || Number(a) - Number(b));
+      const coldSorted = [...ALL_TOKENS].sort((a, b) => counts[a] - counts[b] || Number(a) - Number(b));
+
+      const top5 = [];
+      const used = new Set();
+
+      for (const [num, cnt] of transitionSorted) {
+        if (top5.length >= 5) break;
+        top5.push({
+          num,
+          type: 'transition',
+          count: cnt,
+          pct: nextTotal ? Math.round((cnt / nextTotal) * 100) : 0
+        });
+        used.add(num);
+      }
+
+      if (!state.onlyTransitions) {
+        for (const num of hotSorted) {
+          if (top5.length >= 5) break;
+          if (used.has(num)) continue;
+          top5.push({
+            num,
+            type: 'hot',
+            count: counts[num],
+            pct: totalSpins ? Math.round((counts[num] / totalSpins) * 100) : 0
+          });
+          used.add(num);
+        }
+      }
+
+      return { totalSpins, counts, lastNumber, nextTotal, transitionSorted, hotSorted, coldSorted, top5 };
+    }
+
+    function renderBar(label, count, total, barClass) {
+      const pct = total ? Math.round((count / total) * 100) : 0;
+      return `
+        <div>
+          <div class="flex justify-between mb-1">
+            <span class="text-slate-200">${label}</span>
+            <span class="text-slate-400">${count} (${pct}%)</span>
+          </div>
+          <div class="h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div class="h-full ${barClass}" style="width:${pct}%"></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function tokenBadgeClass(token) {
+      const c = getColor(token);
+      if (c === 'red') return 'num-red';
+      if (c === 'black') return 'num-black';
+      return 'num-green';
+    }
+
+    function render() {
+      const { totalSpins, counts, lastNumber, nextTotal, transitionSorted, hotSorted, coldSorted, top5 } = analyze();
+
+      document.getElementById('badgeTotalSpins').textContent = `Спінів: ${totalSpins}`;
+      document.getElementById('badgeSessions').textContent = `Сесій: ${state.sessions.length}`;
+      document.getElementById('toggleOnlyTransitions').checked = state.onlyTransitions;
+      document.getElementById('selectScope').value = state.scope;
+
+      document.getElementById('lastNumberInfo').textContent = lastNumber
+        ? `Останнє число: ${lastNumber} (переходів після нього: ${nextTotal})`
+        : 'Останнє число: — (додайте числа нижче)';
+
+      // Top-5
+      const top5El = document.getElementById('top5Grid');
+      if (!top5.length) {
+        top5El.innerHTML = `<div class="col-span-5 text-center text-xs text-slate-400 py-4">Немає даних для відображення</div>`;
+      } else {
+        top5El.innerHTML = top5.map(item => `
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex flex-col items-center gap-1.5">
+            <span class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-base ${tokenBadgeClass(item.num)}">${item.num}</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded font-medium ${item.type === 'transition' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'}">
+              ${item.type === 'transition' ? 'Перехід' : 'Гаряче'}
+            </span>
+            <span class="text-[11px] text-slate-400">${item.type === 'transition' ? `${item.count}× · ${item.pct}%` : `${item.count} разів`}</span>
+          </div>
+        `).join('');
+      }
+
+      // Transitions tab
+      const transEl = document.getElementById('transitionsList');
+      document.getElementById('transitionSourceLabel').textContent = lastNumber ? `Після ${lastNumber}` : 'Немає останнього числа';
+      if (!transitionSorted.length) {
+        transEl.innerHTML = `<div class="text-slate-400 text-xs">Ще немає зафіксованих переходів після цього числа.</div>`;
+      } else {
+        transEl.innerHTML = transitionSorted.map(([num, cnt]) => {
+          const pct = nextTotal ? Math.round((cnt / nextTotal) * 100) : 0;
+          return `
+            <div class="flex items-center gap-3 bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2">
+              <span class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${tokenBadgeClass(num)}">${num}</span>
+              <div class="flex-1">
+                <div class="flex justify-between text-xs mb-1">
+                  <span>${lastNumber} → ${num}</span>
+                  <span class="text-slate-400">${cnt} разів (${pct}%)</span>
+                </div>
+                <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full bg-amber-400" style="width:${pct}%"></div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Stats tab
+      const scopeLabel = state.scope === 'all' ? 'Усі сесії + поточна' : 'Тільки поточна сесія';
+      document.getElementById('statsScopeLabel').textContent = scopeLabel;
+
+      let red = 0, black = 0, green = 0;
+      let low = 0, high = 0, even = 0, odd = 0;
+      let d1 = 0, d2 = 0, d3 = 0;
+      let c1 = 0, c2 = 0, c3 = 0;
+
+      for (const t of ALL_TOKENS) {
+        const c = counts[t];
+        if (!c) continue;
+        const col = getColor(t);
+        if (col === 'red') red += c;
+        else if (col === 'black') black += c;
+        else green += c;
+
+        if (t !== '0' && t !== '00') {
+          const n = Number(t);
+          if (n <= 18) low += c; else high += c;
+          if (n % 2 === 0) even += c; else odd += c;
+          if (n <= 12) d1 += c; else if (n <= 24) d2 += c; else d3 += c;
+          if (n % 3 === 1) c1 += c; else if (n % 3 === 2) c2 += c; else c3 += c;
+        }
+      }
+
+      document.getElementById('statsColors').innerHTML = [
+        renderBar('Червоні', red, totalSpins, 'bg-red-600'),
+        renderBar('Чорні', black, totalSpins, 'bg-slate-400'),
+        renderBar('Зелені (0, 00)', green, totalSpins, 'bg-emerald-600')
+      ].join('');
+
+      document.getElementById('statsSectors').innerHTML = [
+        renderBar('Малі (1–18)', low, totalSpins, 'bg-sky-500'),
+        renderBar('Великі (19–36)', high, totalSpins, 'bg-indigo-500'),
+        renderBar('Парні', even, totalSpins, 'bg-amber-500'),
+        renderBar('Непарні', odd, totalSpins, 'bg-purple-500')
+      ].join('');
+
+      document.getElementById('statsDozens').innerHTML = [
+        renderBar('1-ша дюжина (1–12)', d1, totalSpins, 'bg-emerald-500'),
+        renderBar('2-га дюжина (13–24)', d2, totalSpins, 'bg-teal-500'),
+        renderBar('3-тя дюжина (25–36)', d3, totalSpins, 'bg-cyan-500')
+      ].join('');
+
+      document.getElementById('statsColumns').innerHTML = [
+        renderBar('1-ша колона', c1, totalSpins, 'bg-amber-500'),
+        renderBar('2-га колона', c2, totalSpins, 'bg-orange-500'),
+        renderBar('3-тя колона', c3, totalSpins, 'bg-rose-500')
+      ].join('');
+
+      document.getElementById('hotNumbers').innerHTML = hotSorted.slice(0, 8).map(n =>
+        `<span class="px-2 py-1 rounded-lg font-bold ${tokenBadgeClass(n)}">${n} <span class="font-normal opacity-80">(${counts[n]})</span></span>`
+      ).join('');
+
+      document.getElementById('coldNumbers').innerHTML = coldSorted.slice(0, 8).map(n =>
+        `<span class="px-2 py-1 rounded-lg font-bold ${tokenBadgeClass(n)}">${n} <span class="font-normal opacity-80">(${counts[n]})</span></span>`
+      ).join('');
+
+      // Sessions tab
+      const sessEl = document.getElementById('sessionsList');
+      if (!state.sessions.length) {
+        sessEl.innerHTML = `<div class="text-xs text-slate-400">Збережених сесій ще немає.</div>`;
+      } else {
+        sessEl.innerHTML = state.sessions.map((s, idx) => `
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="font-semibold text-white text-sm">${escapeHtml(s.name || `Сесія #${idx + 1}`)}</div>
+                <div class="text-xs text-slate-400">${s.date || ''} · ${s.numbers.length} спінів</div>
+              </div>
+              <div class="flex gap-1.5 text-xs">
+                <button onclick="loadSession(${idx})" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700">Завантажити</button>
+                <button onclick="deleteSession(${idx})" class="px-2.5 py-1 rounded-lg bg-rose-950 hover:bg-rose-900 text-rose-200">Видалити</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1 text-[11px]">
+              ${s.numbers.map(n => `<span class="px-1.5 py-0.5 rounded font-semibold ${tokenBadgeClass(n)}">${n}</span>`).join('')}
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Current history
+      const histEl = document.getElementById('currentHistory');
+      if (!state.current.length) {
+        histEl.innerHTML = `<span class="text-slate-500 self-center px-1">Поки порожньо</span>`;
+      } else {
+        histEl.innerHTML = state.current.map(n =>
+          `<span class="px-2 py-0.5 rounded-lg font-bold ${tokenBadgeClass(n)}">${n}</span>`
+        ).join('');
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function addNumbers(list) {
+      let added = 0;
+      for (const raw of list) {
+        const tok = normalizeToken(raw);
+        if (tok) {
+          state.current.push(tok);
+          added++;
+        }
+      }
+      if (added) {
+        saveState();
+        render();
+      }
+    }
+
+    window.loadSession = function(idx) {
+      const s = state.sessions[idx];
+      if (!s) return;
+      state.current = [...s.numbers];
+      saveState();
+      render();
+      switchTab('top');
+    };
+
+    window.deleteSession = function(idx) {
+      if (!confirm('Видалити цю сесію?')) return;
+      state.sessions.splice(idx, 1);
+      saveState();
+      render();
+    };
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = active
+          ? 'tab-btn py-2 rounded-xl bg-amber-500 text-slate-950 font-semibold'
+          : 'tab-btn py-2 rounded-xl text-slate-300 hover:bg-slate-800';
+      });
+      document.querySelectorAll('.tab-panel').forEach(panel => {
+        panel.classList.toggle('hidden', panel.id !== `section-${tab}`);
+      });
+    }
+
+    // Build roulette grid 1..36
+    const gridEl = document.getElementById('rouletteGrid');
+    for (let i = 1; i <= 36; i++) {
+      const btn = document.createElement('button');
+      btn.dataset.num = String(i);
+      btn.className = `roulette-btn py-2 rounded-xl font-bold text-sm ${RED_NUMBERS.has(i) ? 'num-red' : 'num-black'}`;
+      btn.textContent = String(i);
+      gridEl.appendChild(btn);
+    }
+
+    document.addEventListener('click', (e) => {
+      const rBtn = e.target.closest('.roulette-btn');
+      if (rBtn) addNumbers([rBtn.dataset.num]);
+
+      const tBtn = e.target.closest('.tab-btn');
+      if (tBtn) switchTab(tBtn.dataset.tab);
+    });
+
+    document.getElementById('btnBulkAdd').addEventListener('click', () => {
+      const inp = document.getElementById('bulkInput');
+      const parts = inp.value.split(/[\s,;|\n]+/).filter(Boolean);
+      addNumbers(parts);
+      inp.value = '';
+    });
+
+    document.getElementById('bulkInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('btnBulkAdd').click();
+    });
+
+    document.getElementById('btnUndo').addEventListener('click', () => {
+      if (!state.current.length) return;
+      state.current.pop();
+      saveState();
+      render();
+    });
+
+    document.getElementById('btnSaveSession').addEventListener('click', () => {
+      if (!state.current.length) {
+        alert('Спочатку додайте хоча б одне число в поточну сесію.');
+        return;
+      }
+      const now = new Date();
+      const name = prompt('Назва сесії (необов’язково):') || `Гра ${now.toLocaleDateString('uk-UA')} ${now.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`;
+      state.sessions.unshift({
+        name,
+        date: now.toLocaleString('uk-UA'),
+        numbers: [...state.current]
+      });
+      state.current = [];
+      saveState();
+      render();
+    });
+
+    document.getElementById('toggleOnlyTransitions').addEventListener('change', (e) => {
+      state.onlyTransitions = e.target.checked;
+      saveState();
+      render();
+    });
+
+    document.getElementById('selectScope').addEventListener('change', (e) => {
+      state.scope = e.target.value;
+      saveState();
+      render();
+    });
+
+    document.getElementById('btnExportJson').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `roulette-sessions-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('inputImportJson').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (Array.isArray(data.sessions)) {
+          state.sessions = [...data.sessions, ...state.sessions];
+        }
+        if (Array.isArray(data.current)) {
+          state.current = [...state.current, ...data.current.map(normalizeToken).filter(Boolean)];
+        }
+        saveState();
+        render();
+        alert('Імпорт успішний.');
+      } catch {
+        alert('Некоректний JSON-файл.');
+      }
+      e.target.value = '';
+    });
+
+    document.getElementById('btnWipeAll').addEventListener('click', () => {
+      if (!confirm('Очистити поточну сесію та всі збережені сесії?')) return;
+      state = defaultState();
+      saveState();
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
